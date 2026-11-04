@@ -55,6 +55,9 @@ dependencies {
     // Metadata를 통해 자동으로 따라오므로 여기서 따로 선언할 필요가 없다.
     implementation("com.isroot:lmbridge:0.3.2")
 
+    // 테마·토큰·공용 컴포넌트(UI 정책)
+    implementation(project(":core:ui"))
+
     // 앱이 직접 Flow/코루틴을 사용하므로 컴파일 클래스패스에 필요.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 

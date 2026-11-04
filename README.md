@@ -82,9 +82,25 @@ private val modelIsGated = false
 | 파일 | 역할 |
 |------|------|
 | `ChatViewModel.kt` | 다운로드 → 초기화 → 대화 → 해제 전 과정 |
-| `MainActivity.kt` | Jetpack Compose UI(설정 화면 · 채팅 화면) |
+| `MainActivity.kt` | 화면 조립(모델 선택 · 다운로드 · 채팅). `:core:ui` 컴포넌트에 상태와 콜백을 연결 |
 | `data/` | 대화 저장소 — `ChatDatabase`(Room) · `ChatDao` · `ChatStore`(쓰기 직렬화 큐) |
 | `app/schemas/` | Room 스키마 JSON(마이그레이션 검토용, 버전 관리 대상) |
+| `core/ui/` | UI 정책 모듈 — 테마·토큰(`Spacing`·`Radius`·`ChatDimens`)과 공용 컴포넌트 |
+
+## UI 정책 (`:core:ui`)
+
+화면은 수치나 색을 직접 쓰지 않고 `:core:ui`의 토큰과 컴포넌트를 조립합니다. 컴포넌트는 앱의
+ViewModel·도메인 타입을 모르고 원시 값과 콜백만 받습니다.
+
+- **메시지**: 사용자 메시지만 오른쪽 말풍선(`UserMessageBubble`). 모델 답변은 말풍선 없이 폭 전체를
+  쓰는 문서형(`AssistantMessage`)이며, 마크다운(굵게·기울임·인라인 코드·목록·제목·코드 블록)을 렌더링합니다.
+- **생각(thinking)**: `ThinkingBlock`. 답이 나오기 전까지만 펼치고, 이후에는 접어 둡니다.
+- **생성 중**: 첫 토큰 전에는 점 세 개 애니메이션(`TypingIndicator`)을 보여 주고, 전송 버튼은 중지 버튼으로 바뀝니다.
+  입력은 막지 않아 다음 메시지를 미리 쓸 수 있습니다.
+- **입력창**: `ChatComposer`. 알약형 면 하나에 첨부 메뉴(+) · 여러 줄 입력 · 전송/중지를 담고, 키보드와 함께 올라갑니다.
+- **빈 대화**: `ChatEmptyState`. 인사 문구와 바로 보낼 수 있는 제안 카드.
+- **드로어**: 새 대화 · 최근 대화 목록 · 현재 모델 카드(`DrawerNewChatButton`·`DrawerRoomItem`·`DrawerModelCard`).
+  드로어가 열린 상태에서 뒤로 가기를 누르면 드로어가 닫힙니다.
 
 ## 모델 선택
 

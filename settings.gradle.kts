@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "LMBridgeSample"
 include(":app")
+include(":core:ui")

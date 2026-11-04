@@ -3,6 +3,7 @@ package com.isroot.lmbridgesample
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,14 +15,16 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -29,21 +32,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -59,14 +56,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.isroot.lmbridgesample.core.ui.component.AssistantMessage
+import com.isroot.lmbridgesample.core.ui.component.AttachmentChip
+import com.isroot.lmbridgesample.core.ui.component.Badge
+import com.isroot.lmbridgesample.core.ui.component.ChatComposer
+import com.isroot.lmbridgesample.core.ui.component.ChatEmptyState
+import com.isroot.lmbridgesample.core.ui.component.ChatTopBar
+import com.isroot.lmbridgesample.core.ui.component.ComposerAction
+import com.isroot.lmbridgesample.core.ui.component.DrawerModelCard
+import com.isroot.lmbridgesample.core.ui.component.DrawerNewChatButton
+import com.isroot.lmbridgesample.core.ui.component.DrawerRoomItem
+import com.isroot.lmbridgesample.core.ui.component.ErrorBanner
+import com.isroot.lmbridgesample.core.ui.component.LoadingState
+import com.isroot.lmbridgesample.core.ui.component.SectionHeader
+import com.isroot.lmbridgesample.core.ui.component.UserMessageBubble
+import com.isroot.lmbridgesample.core.ui.theme.LMBridgeSampleTheme
+import com.isroot.lmbridgesample.core.ui.theme.Radius
+import com.isroot.lmbridgesample.core.ui.theme.Spacing
 import com.isroot.lmbridgesample.data.MessageStatus
-import com.isroot.lmbridgesample.ui.theme.LMBridgeSampleTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -102,6 +116,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// 빈 대화에서 한 번에 보낼 수 있는 예시 질문. 온디바이스 모델이 짧게 답할 수 있는 것으로 고른다.
+private val SUGGESTIONS = listOf(
+    "온디바이스 AI의 장점을 세 가지로 정리해줘",
+    "오늘 저녁 메뉴를 추천해줘",
+    "\"좋은 아침입니다\"를 영어와 일본어로 번역해줘",
+)
+
 // ── 모델 선택 ────────────────────────────────────────────────────────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,32 +135,24 @@ private fun ModelSelectScreen(state: UiState, onSelect: (String) -> Unit) {
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp),
+                .padding(horizontal = Spacing.lg),
         ) {
             Text(
                 "사용할 온디바이스 모델을 고르세요.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (state.loadError != null) {
-                Spacer(Modifier.height(12.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        state.loadError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
+                Spacer(Modifier.height(Spacing.md))
+                ErrorBanner(state.loadError)
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(Spacing.lg))
             // 받아 둔 모델을 위에 따로 모아 바로 고를 수 있게 한다.
             val (installed, others) = state.models.partition { it.downloaded }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                contentPadding = PaddingValues(bottom = Spacing.lg),
+            ) {
                 if (installed.isNotEmpty()) {
                     item { SectionHeader("설치된 모델 (${installed.size})") }
                     items(installed, key = { it.key }) { m -> ModelCard(m, onSelect) }
@@ -152,50 +165,29 @@ private fun ModelSelectScreen(state: UiState, onSelect: (String) -> Unit) {
 }
 
 @Composable
-private fun SectionHeader(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 4.dp),
-    )
-}
-
-@Composable
 private fun ModelCard(m: ModelUi, onSelect: (String) -> Unit) {
     Card(
+        shape = RoundedCornerShape(Radius.lg),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onSelect(m.key) },
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(Spacing.lg)) {
             Text(m.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Spacing.xs))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(m.sizeLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                Text(m.sizeLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs + 2.dp)) {
                     if (m.downloaded) Badge("다운로드됨", MaterialTheme.colorScheme.primary)
                     if (m.gated) Badge("게이트", MaterialTheme.colorScheme.tertiary)
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Spacing.md))
             Button(onClick = { onSelect(m.key) }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (m.downloaded) "선택" else "다운로드 후 선택")
             }
         }
-    }
-}
-
-@Composable
-private fun Badge(text: String, color: androidx.compose.ui.graphics.Color) {
-    Surface(color = color.copy(alpha = 0.15f), shape = RoundedCornerShape(6.dp)) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-        )
     }
 }
 
@@ -212,19 +204,19 @@ private fun DownloadScreen(state: UiState, onDownload: (String?) -> Unit) {
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
+                .padding(Spacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Text(state.downloadModelLabel, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Spacing.sm))
             Text(
                 state.downloadError ?: state.downloadStatus,
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 color = if (state.downloadError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(Spacing.xl))
 
             if (state.isDownloading) {
                 if (state.downloadPercent > 0) {
@@ -240,9 +232,9 @@ private fun DownloadScreen(state: UiState, onDownload: (String?) -> Unit) {
                             "② huggingface.co/settings/tokens 에서 읽기 권한 토큰(hf_…) 발급\n" +
                             "③ 아래에 붙여넣기",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(Spacing.md))
                 }
                 OutlinedTextField(
                     value = token,
@@ -251,7 +243,7 @@ private fun DownloadScreen(state: UiState, onDownload: (String?) -> Unit) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Spacing.md))
                 Button(
                     onClick = { onDownload(token) },
                     enabled = !(state.requiresToken && token.isBlank()),
@@ -266,7 +258,6 @@ private fun DownloadScreen(state: UiState, onDownload: (String?) -> Unit) {
 
 // ── 채팅(드로어 + 대화) ──────────────────────────────────────────────────────
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatScreen(
     state: UiState,
@@ -284,6 +275,10 @@ private fun ChatScreen(
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val busy = state.isGenerating || state.preparing
+
+    // 드로어가 열린 상태의 뒤로 가기는 앱 종료가 아니라 드로어 닫기다(ModalNavigationDrawer가 직접 처리하지 않는다).
+    BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -291,6 +286,7 @@ private fun ChatScreen(
             ModalDrawerSheet {
                 DrawerContent(
                     state = state,
+                    busy = busy,
                     onNewRoom = { onNewRoom(); scope.launch { drawerState.close() } },
                     onSelectRoom = { onSelectRoom(it); scope.launch { drawerState.close() } },
                     onDeleteRoom = onDeleteRoom,
@@ -301,30 +297,26 @@ private fun ChatScreen(
     ) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = { Text(state.activeModelLabel.ifEmpty { "채팅" }) },
-                    navigationIcon = {
-                        TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") }
-                    },
+                ChatTopBar(
+                    title = state.activeModelLabel.ifEmpty { "채팅" },
+                    subtitle = state.activeBackend,
+                    onMenu = { scope.launch { drawerState.open() } },
+                    onNewChat = onNewRoom,
+                    newChatEnabled = !busy,
                 )
             },
         ) { padding ->
+            // 키보드가 올라오면 입력창이 함께 올라가도록, Scaffold가 이미 준 여백(내비게이션 바)은 소비 처리해
+            // imePadding이 키보드 높이에서 그만큼을 빼게 한다.
             Box(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(16.dp),
+                    .consumeWindowInsets(padding)
+                    .imePadding(),
             ) {
                 if (state.preparing) {
-                    Column(
-                        Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        CircularProgressIndicator()
-                        Spacer(Modifier.height(12.dp))
-                        Text("준비 중…", style = MaterialTheme.typography.bodyMedium)
-                    }
+                    LoadingState("모델 준비 중…")
                 } else {
                     ChatArea(
                         state = state,
@@ -345,83 +337,48 @@ private fun ChatScreen(
 @Composable
 private fun DrawerContent(
     state: UiState,
+    busy: Boolean,
     onNewRoom: () -> Unit,
     onSelectRoom: (String) -> Unit,
     onDeleteRoom: (String) -> Unit,
     onChangeModel: () -> Unit,
 ) {
-    val busy = state.isGenerating || state.preparing
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("모델", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-        Spacer(Modifier.height(4.dp))
-        Text(state.activeModelLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        if (state.activeBackend.isNotEmpty()) {
-            Text("백엔드: ${state.activeBackend}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(
-            onClick = onChangeModel,
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("모델 변경") }
-
-        Spacer(Modifier.height(16.dp))
-        HorizontalDivider()
-        Spacer(Modifier.height(16.dp))
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "채팅방",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.secondary,
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onNewRoom, enabled = !busy) { Text("＋ 새 채팅방") }
-        }
-        Spacer(Modifier.height(8.dp))
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(state.rooms) { room ->
-                RoomRow(
-                    room = room,
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(Spacing.md),
+    ) {
+        Text(
+            "LMBridge",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.md),
+        )
+        DrawerNewChatButton(onClick = onNewRoom, enabled = !busy)
+        Spacer(Modifier.height(Spacing.lg))
+        SectionHeader("최근 대화", Modifier.padding(horizontal = Spacing.sm))
+        Spacer(Modifier.height(Spacing.xs))
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            items(state.rooms, key = { it.id }) { room ->
+                DrawerRoomItem(
+                    title = room.title,
                     selected = room.id == state.activeRoomId,
                     enabled = !busy,
-                    onSelect = { onSelectRoom(room.id) },
+                    onClick = { onSelectRoom(room.id) },
                     onDelete = { onDeleteRoom(room.id) },
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun RoomRow(
-    room: RoomUi,
-    selected: Boolean,
-    enabled: Boolean,
-    onSelect: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Surface(
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(enabled = enabled) { onSelect() }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                room.title,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-            )
-            TextButton(onClick = onDelete, enabled = enabled) { Text("🗑") }
-        }
+        Spacer(Modifier.height(Spacing.sm))
+        DrawerModelCard(
+            modelLabel = state.activeModelLabel,
+            backend = state.activeBackend,
+            onChange = onChangeModel,
+            enabled = !busy,
+        )
     }
 }
 
@@ -438,6 +395,7 @@ private fun ChatArea(
 ) {
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val clipboard = LocalClipboardManager.current
 
     // 파일 선택기: 이미지는 사진 선택기(PickVisualMedia), 오디오/문서는 GetContent(MIME 지정).
     val pickImage = rememberLauncherForActivityResult(
@@ -467,7 +425,7 @@ private fun ChatArea(
     // 방 진입, 생성 시작·완료 시에는 사용자가 위로 올려 두었더라도 맨 아래로 돌아간다.
     LaunchedEffect(state.activeRoomId, state.isGenerating) { followBottom = true }
 
-    // 마지막 말풍선(본문·생각·통계)이 자랄 때마다 맨 아래로. animateScrollToItem(index)는 항목의 "윗변"을
+    // 마지막 메시지(본문·생각·통계)가 자랄 때마다 맨 아래로. animateScrollToItem(index)는 항목의 "윗변"을
     // 화면 위에 맞춰 긴 답변의 첫 몇 줄만 보였다. 오프셋을 최대로 주면 목록 끝(마지막 항목의 아랫변)에서 멈춘다.
     val last = state.messages.lastOrNull()
     LaunchedEffect(state.messages.size, last, followBottom) {
@@ -476,209 +434,120 @@ private fun ChatArea(
         }
     }
 
+    fun submit() {
+        onSend(input)
+        input = ""
+    }
+
     Column(Modifier.fillMaxSize()) {
         if (state.messages.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(
-                    "메시지를 입력해 대화를 시작하세요.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-            }
+            ChatEmptyState(
+                title = "무엇을 도와드릴까요?",
+                subtitle = "${state.activeModelLabel} · 이 기기 안에서 실행됩니다",
+                suggestions = SUGGESTIONS,
+                onSuggestion = onSend,
+                enabled = !state.isGenerating,
+                modifier = Modifier.weight(1f),
+            )
         } else {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xl),
             ) {
-                items(state.messages) { msg -> MessageBubble(msg) }
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        // 첨부 오류 배너
-        state.attachError?.let { err ->
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        err,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onDismissAttachError) { Text("닫기") }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-
-        // 첨부 칩 목록
-        if (state.attachments.isNotEmpty()) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(state.attachments) { att ->
-                    AttachmentChip(att, enabled = !state.isGenerating) { onRemoveAttachment(att.id) }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-
-        // 첨부 버튼(모델 능력에 따라 노출). 문서는 모든 모델에서 동작.
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (state.visionActive) {
-                OutlinedButton(
-                    onClick = {
-                        pickImage.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                items(state.messages, key = { it.id }) { msg ->
+                    if (msg.role == Role.USER) {
+                        UserMessageBubble(msg.text)
+                    } else {
+                        val streaming = msg.status == MessageStatus.STREAMING
+                        AssistantMessage(
+                            name = state.activeModelLabel,
+                            text = msg.text,
+                            thought = msg.thought,
+                            streaming = streaming,
+                            interrupted = msg.status == MessageStatus.INTERRUPTED,
+                            footnote = msg.stats,
+                            onCopy = msg.text.takeIf { it.isNotEmpty() }?.let { text ->
+                                { clipboard.setText(AnnotatedString(text)) }
+                            },
                         )
-                    },
-                    enabled = !state.isGenerating,
-                ) { Text("🖼️ 이미지") }
+                    }
+                }
             }
-            if (state.audioActive) {
-                OutlinedButton(
-                    onClick = { pickAudio.launch("audio/*") },
-                    enabled = !state.isGenerating,
-                ) { Text("🎵 오디오") }
-            }
-            OutlinedButton(
-                onClick = { pickDocument.launch("text/*") },
-                enabled = !state.isGenerating,
-            ) { Text("📄 문서") }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Column(
+            Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            state.attachError?.let { ErrorBanner(it, onDismiss = onDismissAttachError) }
 
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            // 첨부 메뉴는 모델 능력에 따라 노출. 문서는 모든 모델에서 동작.
+            val actions = buildList {
+                if (state.visionActive) {
+                    add(
+                        ComposerAction("이미지", "🖼️") {
+                            pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                    )
+                }
+                if (state.audioActive) add(ComposerAction("오디오", "🎵") { pickAudio.launch("audio/*") })
+                add(ComposerAction("문서", "📄") { pickDocument.launch("text/*") })
+            }
+
+            ChatComposer(
                 value = input,
                 onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("메시지를 입력…") },
-                enabled = !state.isGenerating,
-            )
-            if (state.isGenerating) {
-                OutlinedButton(onClick = onStop, modifier = Modifier.padding(start = 8.dp)) { Text("중지") }
-            } else {
-                Button(
-                    onClick = {
-                        onSend(input)
-                        input = ""
-                    },
-                    // 텍스트가 없어도 첨부가 있으면 전송 가능.
-                    enabled = input.isNotBlank() || state.attachments.isNotEmpty(),
-                    modifier = Modifier.padding(start = 8.dp),
-                ) { Text("전송") }
-            }
-        }
-    }
-}
-
-/** 전송 대기 중 첨부 1개를 나타내는 칩. 이미지 첨부는 축소 미리보기를 함께 보여준다. */
-@Composable
-private fun AttachmentChip(att: AttachmentUi, enabled: Boolean, onRemove: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(8.dp),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            val preview = att.preview
-            if (att.kind == AttachmentKind.IMAGE && preview != null) {
-                Image(
-                    bitmap = preview.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(28.dp).clip(RoundedCornerShape(4.dp)),
-                )
-            } else {
-                Text(
-                    when (att.kind) {
-                        AttachmentKind.IMAGE -> "🖼️"
-                        AttachmentKind.AUDIO -> "🎵"
-                        AttachmentKind.DOCUMENT -> "📄"
-                    },
-                )
-            }
-            Text(
-                att.label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                modifier = Modifier.widthIn(max = 140.dp),
-            )
-            TextButton(
-                onClick = onRemove,
-                enabled = enabled,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
-            ) { Text("✕") }
-        }
-    }
-}
-
-@Composable
-private fun MessageBubble(msg: ChatMessage) {
-    val isUser = msg.role == Role.USER
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
-    ) {
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = if (isUser) {
-                    MaterialTheme.colorScheme.primaryContainer
+                generating = state.isGenerating,
+                // 텍스트가 없어도 첨부가 있으면 전송 가능.
+                canSend = input.isNotBlank() || state.attachments.isNotEmpty(),
+                onSend = ::submit,
+                onStop = onStop,
+                actions = actions,
+                actionsEnabled = !state.isGenerating,
+                attachments = if (state.attachments.isEmpty()) {
+                    null
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant
+                    { AttachmentRow(state.attachments, enabled = !state.isGenerating, onRemove = onRemoveAttachment) }
                 },
-            ),
-            modifier = Modifier.widthIn(max = 300.dp),
-        ) {
-            Column(Modifier.padding(12.dp)) {
-                if (msg.thought.isNotEmpty()) {
-                    // 추론(thinking) 과정은 답변과 구분되도록 흐리게 표시
-                    Text(
-                        text = "💭 ${msg.thought.trim()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontStyle = FontStyle.Italic,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
+            Text(
+                "기기 안에서 실행 · AI 응답은 정확하지 않을 수 있습니다",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** 전송 대기 중인 첨부 목록. 이미지는 축소 미리보기를, 나머지는 종류 아이콘을 보여 준다. */
+@Composable
+private fun AttachmentRow(attachments: List<AttachmentUi>, enabled: Boolean, onRemove: (String) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        items(attachments, key = { it.id }) { att ->
+            AttachmentChip(label = att.label, enabled = enabled, onRemove = { onRemove(att.id) }) {
+                val preview = att.preview
+                if (att.kind == AttachmentKind.IMAGE && preview != null) {
+                    Image(
+                        bitmap = preview.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(Radius.sm)),
                     )
-                    Spacer(Modifier.height(8.dp))
-                }
-                Text(
-                    text = msg.text.ifEmpty { if (msg.status == MessageStatus.INTERRUPTED) "(응답 없음)" else "…" },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (msg.status == MessageStatus.INTERRUPTED) {
-                    Spacer(Modifier.height(6.dp))
+                } else {
                     Text(
-                        text = "⏹ 중단됨",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    )
-                }
-                msg.stats?.let {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        when (att.kind) {
+                            AttachmentKind.IMAGE -> "🖼️"
+                            AttachmentKind.AUDIO -> "🎵"
+                            AttachmentKind.DOCUMENT -> "📄"
+                        },
                     )
                 }
             }

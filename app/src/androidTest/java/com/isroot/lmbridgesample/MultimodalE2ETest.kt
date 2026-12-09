@@ -9,6 +9,7 @@ import com.isroot.lmbridge.LMBridge
 import com.isroot.lmbridge.LMBridgeClient
 import com.isroot.lmbridge.models.GenerationChunk
 import com.isroot.lmbridge.models.ImageEncoding
+import com.isroot.lmbridge.models.image
 import com.isroot.lmbridge.models.LMBridgeError
 import com.isroot.lmbridge.models.MultimodalInput
 import kotlinx.coroutines.flow.toList
